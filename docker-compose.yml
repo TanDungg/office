@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: office-survivor-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-office_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-office_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-office_survivor}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-office_user} -d ${POSTGRES_DB:-office_survivor}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: office-survivor-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DB_DRIVER: postgres
+      DATABASE_URL: postgresql://${POSTGRES_USER:-office_user}:${POSTGRES_PASSWORD:-office_pass}@postgres:5432/${POSTGRES_DB:-office_survivor}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-production-replace-me-with-32-plus-random-chars-access}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-production-replace-me-with-32-plus-random-chars-refresh}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,capacitor://localhost,https://localhost}
+      RATE_LIMIT_ENABLED: "true"
+      GOOGLE_PLAY_PACKAGE_NAME: ${GOOGLE_PLAY_PACKAGE_NAME:-com.officesurvivor.game}
+      GOOGLE_PLAY_VERIFY_MODE: ${GOOGLE_PLAY_VERIFY_MODE:-sandbox}
+      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-}
+    ports:
+      - "4000:4000"
+    command: sh -c "npx prisma db push --skip-generate && node dist-server/index.js"
+
+volumes:
+  pgdata:

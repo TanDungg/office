@@ -1,0 +1,184 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(uuid())
+  username     String    @unique
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  lastLoginAt  DateTime? @map("last_login_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  profile      PlayerProfile?
+  sessions     UserSession[]
+  endings      UnlockedEnding[]
+  encounters   CharacterEncounter[]
+  shiftSessions ShiftSession[]
+  runs         RunHistory[]
+  activeSave   ActiveSave?
+  entitlements Entitlement[]
+  iapReceipts  IapReceipt[]
+
+  @@map("users")
+}
+
+model UserSession {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  userAgent String?   @map("user_agent")
+  ipAddress String?   @map("ip_address")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_sessions")
+}
+
+model PlayerProfile {
+  userId         String   @id @map("user_id")
+  displayName    String   @map("display_name")
+  department     String   @default("engineering")
+  avatarConfig   Json     @map("avatar_config")
+  bestDays       Int      @default(0) @map("best_days")
+  highestRankId  String   @default("intern") @map("highest_rank_id")
+  totalRuns      Int      @default(0) @map("total_runs")
+  totalDecisions Int      @default(0) @map("total_decisions")
+  careerXp       Int      @default(0) @map("career_xp")
+  currentSalary  Int      @default(6000000) @map("current_salary")
+  wallet         Int      @default(0)
+  language       String   @default("vi")
+  soundEnabled   Boolean  @default(true) @map("sound_enabled")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([bestDays, currentSalary])
+  @@map("player_profiles")
+}
+
+model UnlockedEnding {
+  userId     String   @map("user_id")
+  endingId   String   @map("ending_id")
+  unlockedAt DateTime @default(now()) @map("unlocked_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, endingId])
+  @@map("unlocked_endings")
+}
+
+model CharacterEncounter {
+  userId         String   @map("user_id")
+  characterId    String   @map("character_id")
+  encounterCount Int      @default(0) @map("encounter_count")
+  lastSeenAt     DateTime @default(now()) @map("last_seen_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, characterId])
+  @@map("character_encounters")
+}
+
+model ShiftSession {
+  id            String    @id @default(uuid())
+  userId        String    @map("user_id")
+  day           Int
+  status        String    @default("active")
+  clientVersion String?   @map("client_version")
+  startedAt     DateTime  @default(now()) @map("started_at")
+  endedAt       DateTime? @map("ended_at")
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run  RunHistory?
+
+  @@index([userId, status])
+  @@map("shift_sessions")
+}
+
+model RunHistory {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  shiftSessionId String?  @unique @map("shift_session_id")
+  daysSurvived   Int      @map("days_survived")
+  rankId         String   @map("rank_id")
+  endingId       String   @map("ending_id")
+  decisionsCount Int      @map("decisions_count")
+  finalKpi       Int      @map("final_kpi")
+  finalSanity    Int      @map("final_sanity")
+  finalBoss      Int      @map("final_boss")
+  finalTeam      Int      @map("final_team")
+  reviveUsed     Boolean  @default(false) @map("revive_used")
+  careerXp       Int      @default(0) @map("career_xp")
+  currentSalary  Int      @default(6000000) @map("current_salary")
+  wallet         Int      @default(0)
+  verified       Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shiftSession ShiftSession? @relation(fields: [shiftSessionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("run_history")
+}
+
+model ActiveSave {
+  userId    String   @id @map("user_id")
+  gameState Json     @map("game_state")
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("active_saves")
+}
+
+model Entitlement {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  productId String    @map("product_id")
+  source    String
+  grantedAt DateTime  @default(now()) @map("granted_at")
+  expiresAt DateTime? @map("expires_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("entitlements")
+}
+
+model IapReceipt {
+  id                String   @id @default(uuid())
+  userId            String   @map("user_id")
+  platform          String
+  productId         String   @map("product_id")
+  purchaseTokenHash String   @unique @map("purchase_token_hash")
+  orderId           String?  @map("order_id")
+  status            String
+  rawPayload        Json     @map("raw_payload")
+  verifiedAt        DateTime @default(now()) @map("verified_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("iap_receipts")
+}
+
+model RemoteConfigEntry {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("remote_config")
+}
